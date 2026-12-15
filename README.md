@@ -1,45 +1,40 @@
-# Лабораторна робота №1 — Романович
+# Лабораторна робота №4 — Stream API
 
-## Тема
-Розгортання Java-проєкту та базова обробка даних.
+**Варіант:** 17, «Спортивна ліга»  
+**ОС:** Windows 11  
+**Мова:** Java (потрібен JDK 17 або новіший)
 
-## Варіант
-17:Спортивна ліга.
+## Структура
+- `src/Match.java` — спільний абстрактний тип матчу.
+- `src/LeagueMatch.java`, `src/PlayoffMatch.java` — підтипи з поліморфним нарахуванням очок.
+- `src/MatchKind.java` — enum виду матчу.
+- `src/MatchFactory.java` — створення підтипу з CSV.
+- `src/MatchQueries.java` — Stream API-запити.
+- `src/Main.java` — читання CSV і формування звіту.
+- `data/input.csv` — контрольний набір із 8 матчів.
+- `tests/MatchQueriesTest.java` — самодостатні перевірки без JUnit.
 
-## Призначення програми
-Програма читає результати футбольних матчів із CSV-файла, перевіряє записи та обчислює:
-- кількість коректних матчів;
-- середню кількість голів за матч;
-- найбільшу відвідуваність;
-- сумарну відвідуваність.
+## Формат CSV
+`kind;home;away;date;homeGoals;awayGoals;round;attendance`
 
-## Формат вхідного файла
-Файл `data/input.csv`, кодування UTF-8. Один матч на рядок, поля розділені крапкою з комою:
+Дата — `YYYY-MM-DD`. Вид матчу — `LEAGUE` або `PLAYOFF`. Для плей-оф нічия не допускається. Відвідуваність збережена як додаткове поле, щоб залишити попередні показники звіту.
 
-`home;away;homeScore;awayScore;attendance`
+## Компіляція і запуск у Windows CMD
+З кореневої папки проєкту:
 
-Приклад:
-```text
-Львів;Київ;2;1;12500
-Одеса;Харків;0;0;9800
-```
-
-## Запуск
-Потрібна встановлена Java (JDK).
-
-```bash
-javac -encoding UTF-8 -d out src/Main.java
+```cmd
+mkdir out
+javac -encoding UTF-8 -d out src\MatchKind.java src\Match.java src\LeagueMatch.java src\PlayoffMatch.java src\MatchFactory.java src\MatchQueries.java src\Main.java
 java -cp out Main
 ```
 
-Власні шляхи до файлів:
-```bash
-java -cp out Main --input data/input.csv --output out/report.txt
+## Запуск перевірок
+```cmd
+javac -encoding UTF-8 -cp out -d out tests\MatchQueriesTest.java
+java -ea -cp out MatchQueriesTest
 ```
 
-Довідка:
-```bash
-java -cp out Main --help
-```
+Після запуску звіт також записується у `out/report.txt`.
 
-За замовчуванням програма читає `data/input.csv` і записує звіт у `out/report.txt`.
+## Важливо
+У цьому комплекті реалізовані всі п'ять запитів і пошук Optional, але перевірки оформлені як самодостатній Java test-runner. Maven Wrapper, JUnit 5, SpotBugs, виконуваний JAR та GitHub Actions не налаштовані. Не позначайте ці пункти як виконані, доки їх окремо не буде додано й перевірено.

@@ -2,154 +2,65 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
-/**
- * Консольна програма для обробки результатів матчів спортивної ліги.
- * Читає матчі з CSV-файла, перевіряє записи та формує статистичний звіт.
- */
-public class Main {
+/** Запускає звіт спортивної ліги з потоковими запитами. */
+public final class Main {
+    private static final int SELECTED_ROUND = 3;
+    private static final int TOP_N = 5;
+    private Main() { }
 
-    private Main() {
-        // Службовий клас не призначений для створення об'єктів.
-    }
-
-    /**
-     * Точка входу в програму.
-     *
-     * @param args аргументи командного рядка: --input і --output
-     */
-    public static void main(String[] args) {
-        Path input = Path.of("data", "input.csv");
-        Path output = Path.of("out", "report.txt");
-
-        for (int i = 0; i < args.length; i++) {
-            if ("--help".equals(args[i])) {
-                printHelp();
-                return;
-            } else if ("--input".equals(args[i]) && i + 1 < args.length) {
-                input = Path.of(args[++i]);
-            } else if ("--output".equals(args[i]) && i + 1 < args.length) {
-                output = Path.of(args[++i]);
-            } else {
-                System.out.printf("Невідомий або неповний аргумент: %s%n", args[i]);
-                printHelp();
-                return;
-            }
-        }
-
-        try {
-            List<String> lines = Files.readAllLines(input, StandardCharsets.UTF_8);
-            String report = createReport(lines);
-
-            System.out.print(report);
-            if (output.getParent() != null) {
-                Files.createDirectories(output.getParent());
-            }
-            Files.writeString(output, report, StandardCharsets.UTF_8);
-            System.out.printf("%nЗвіт збережено у файл: %s%n", output);
-        } catch (IOException e) {
-            System.out.printf("Помилка роботи з файлом: %s%n", e.getMessage());
-        }
-    }
-
-    /** Виводить коротку довідку про запуск програми. */
-    private static void printHelp() {
-        System.out.println("Використання: java Main [--help] [--input файл] [--output файл]");
-        System.out.println("За замовчуванням: data/input.csv та out/report.txt");
-    }
-
-    /**
-     * Перевіряє записи та обчислює статистику матчів.
-     *
-     * @param lines рядки вхідного CSV-файла
-     * @return готовий текст звіту
-     */
-    private static String createReport(List<String> lines) {
-        int validMatches = 0;
-        long totalGoals = 0;
-        long totalAttendance = 0;
-        int maxAttendance = 0;
-        int errors = 0;
-
-        StringBuilder errorMessages = new StringBuilder();
-
+    public static void main(String[] args) throws IOException {
+        List<Match> matches = new ArrayList<>();
+        List<String> errors = new ArrayList<>();
+        List<String> lines = Files.readAllLines(Path.of("data", "input.csv"), StandardCharsets.UTF_8);
         for (int i = 0; i < lines.size(); i++) {
-            String line = lines.get(i).trim();
-
-            if (line.isEmpty()) {
-                errors++;
-                errorMessages.append(String.format(
-                        "Рядок %d: порожній рядок%n", i + 1));
-                continue;
-            }
-
-            String[] fields = line.split(";", -1);
-            if (fields.length != 5) {
-                errors++;
-                errorMessages.append(String.format(
-                        "Рядок %d: неправильна кількість полів%n", i + 1));
-                continue;
-            }
-
-            String home = fields[0].trim();
-            String away = fields[1].trim();
-
-            if (home.isEmpty() || away.isEmpty()) {
-                errors++;
-                errorMessages.append(String.format(
-                        "Рядок %d: назва команди не може бути порожньою%n", i + 1));
-                continue;
-            }
-
-            try {
-                int homeScore = Integer.parseInt(fields[2].trim());
-                int awayScore = Integer.parseInt(fields[3].trim());
-                int attendance = Integer.parseInt(fields[4].trim());
-
-                if (homeScore < 0 || awayScore < 0 || attendance < 0) {
-                    errors++;
-                    errorMessages.append(String.format(
-                            "Рядок %d: голи та відвідуваність не можуть бути від'ємними%n",
-                            i + 1));
-                    continue;
-                }
-
-                validMatches++;
-                totalGoals += (long) homeScore + awayScore;
-                totalAttendance += attendance;
-                if (attendance > maxAttendance) {
-                    maxAttendance = attendance;
-                }
-            } catch (NumberFormatException e) {
-                errors++;
-                errorMessages.append(String.format(
-                        "Рядок %d: числове поле має неправильний формат%n", i + 1));
-            }
+            if (lines.get(i).isBlank() || lines.get(i).startsWith("#")) continue;
+            try { matches.add(MatchFactory.fromCsv(lines.get(i))); }
+            catch (IllegalArgumentException ex) { errors.add("Рядок " + (i + 1) + ": " + ex.getMessage()); }
         }
 
-        double averageGoals = validMatches == 0
-                ? 0.0 : (double) totalGoals / validMatches;
+        // Перші чотири записи — незмінний контрольний набір попередньої роботи.
+        List<Match> baseline = matches.subList(0, Math.min(4, matches.size()));
+        var baselineGoalStats = MatchQueries.totalGoalStatistics(baseline);
+        var baselineAttendanceStats = MatchQueries.attendanceStatistics(baseline);
+        var goalStats = MatchQueries.totalGoalStatistics(matches);
+        var homeStats = MatchQueries.homeGoalStatistics(matches);
+        List<Match> roundMatches = MatchQueries.matchesInRound(matches, SELECTED_ROUND);
+        List<String> scores = MatchQueries.scoreTexts(matches);
+        Map<Integer, Long> byRound = MatchQueries.countByRound(matches);
+        List<Match> top = MatchQueries.topByGoalDifference(matches, TOP_N);
 
         StringBuilder report = new StringBuilder();
-        report.append("ЗВІТ: СПОРТИВНА ЛІГА\n");
-        report.append("----------------------------------------\n");
-        report.append(String.format(Locale.ROOT,
-                "Кількість коректних матчів: %d%n", validMatches));
-        report.append(String.format(Locale.ROOT,
-                "Середня кількість голів за матч: %.2f%n", averageGoals));
-        report.append(String.format(Locale.ROOT,
-                "Найбільша відвідуваність: %d%n", maxAttendance));
-        report.append(String.format(Locale.ROOT,
-                "Сумарна відвідуваність: %d%n", totalAttendance));
-        report.append(String.format(Locale.ROOT,
-                "Кількість помилок: %d%n", errors));
+        report.append("Спортивна ліга — Stream API\n");
+        report.append("Кількість коректних матчів у розширеному наборі: ").append(matches.size()).append('\n');
+        report.append("Попередні контрольні показники (перші 4 незмінні записи):\n");
+        report.append(String.format(Locale.ROOT, "Середня кількість голів: %.2f%n", baselineGoalStats.getAverage()));
+        report.append("Максимальна відвідуваність: ").append(baselineAttendanceStats.getMax()).append('\n');
+        report.append("Загальна відвідуваність: ").append(baselineAttendanceStats.getSum()).append('\n');
+        report.append(String.format(Locale.ROOT, "Середня кількість голів на розширеному наборі: %.2f%n", goalStats.getAverage()));
+        report.append("Матчі туру ").append(SELECTED_ROUND).append(": ").append(roundMatches.size()).append('\n');
+        report.append("Рахунки: ").append(scores).append('\n');
+        report.append("Кількість матчів за турами: ").append(byRound).append('\n');
+        report.append(String.format(Locale.ROOT, "Голи господарів: count=%d, min=%d, max=%d, sum=%d, avg=%.2f%n",
+                homeStats.getCount(), homeStats.getMin(), homeStats.getMax(), homeStats.getSum(), homeStats.getAverage()));
+        report.append("Топ-5 за різницею рахунку (дата — другий критерій):\n");
+        top.forEach(m -> report.append("  ").append(m.getDate()).append(" | ")
+                .append(m.getHome()).append(" — ").append(m.getAway()).append(" ")
+                .append(m.getScoreText()).append(" | різниця=").append(m.getGoalDifference()).append('\n'));
+        var found = MatchQueries.findByTeams(matches, "Динамо", "Шахтар");
+        report.append("Пошук Динамо — Шахтар: ").append(found.map(Match::toString).orElse("Не знайдено")).append('\n');
+        report.append("Пошук неіснуючої пари: ")
+                .append(MatchQueries.findByTeams(matches, "Рома", "Ювентус").isPresent() ? "знайдено" : "не знайдено").append('\n');
+        report.append("Очки господарів (поліморфний виклик): ")
+                .append(matches.stream().mapToInt(Match::pointsForHomeTeam).sum()).append('\n');
+        if (!errors.isEmpty()) report.append("Помилки:\n").append(String.join("\n", errors)).append('\n');
 
-        if (errors > 0) {
-            report.append("\nПОВІДОМЛЕННЯ ПРО ПОМИЛКИ:\n");
-            report.append(errorMessages);
-        }
-        return report.toString();
+        System.out.print(report);
+        Files.createDirectories(Path.of("out"));
+        Files.writeString(Path.of("out", "report.txt"), report, StandardCharsets.UTF_8);
     }
 }
